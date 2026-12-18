@@ -1,135 +1,72 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import 'screens/map_screen.dart';
-import 'screens/result_screen.dart';
+import 'screens/merchant/merchant_screen.dart';
 import 'screens/search_screen.dart';
-import 'screens/stocks_screen.dart';
-import 'state/app_state.dart';
+import 'screens/shops_screen.dart';
+import 'state/session.dart';
 import 'theme.dart';
-import 'widgets/common.dart';
 
-void main() {
-  runApp(LocalisationMarcheApp(state: AppState()));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final session = AppSession(prefs: await SharedPreferences.getInstance());
+  runApp(MarcheProcheApp(session: session));
+  session.locate();
 }
 
-class LocalisationMarcheApp extends StatelessWidget {
-  const LocalisationMarcheApp({super.key, required this.state});
-  final AppState state;
+class MarcheProcheApp extends StatelessWidget {
+  const MarcheProcheApp({super.key, required this.session});
+  final AppSession session;
 
   @override
-  Widget build(BuildContext context) {
-    return AppScope(
-      state: state,
-      child: MaterialApp(
-        title: 'Localisation de marché',
-        debugShowCheckedModeBanner: false,
-        theme: buildTheme(),
-        home: const HomeShell(),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => SessionScope(
+    session: session,
+    child: MaterialApp(
+      title: 'Marché Proche',
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(),
+      home: const HomeShell(),
+    ),
+  );
 }
 
-/// Coquille : en-tête, quatre écrans synchronisés et barre de navigation.
-class HomeShell extends StatelessWidget {
+/// Trois onglets : Rechercher, Commerces, Espace commerçant.
+class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
-  static const _screens = [
-    SearchScreen(),
-    MapScreen(),
-    StocksScreen(),
-    ResultScreen(),
-  ];
-
   @override
-  Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            const _Header(),
-            Expanded(
-              child: IndexedStack(index: state.tab, children: _screens),
-            ),
-          ],
-        ),
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: state.tab,
-        onDestinationSelected: state.goTo,
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.search), label: 'Recherche'),
-          NavigationDestination(icon: Icon(Icons.map_outlined), label: 'Carte'),
-          NavigationDestination(
-              icon: Icon(Icons.inventory_2_outlined), label: 'Stocks'),
-          NavigationDestination(
-              icon: Icon(Icons.verified_outlined), label: 'Résultat'),
-        ],
-      ),
-    );
-  }
+  State<HomeShell> createState() => _HomeShellState();
 }
 
-class _Header extends StatelessWidget {
-  const _Header();
+class _HomeShellState extends State<HomeShell> {
+  int _tab = 0;
 
   @override
-  Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    return Container(
-      color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: AppColors.navy,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: const Icon(Icons.place, color: Colors.white),
-              ),
-              const SizedBox(width: 12),
-              const Expanded(
-                child: Text(
-                  'Localisation de marché',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.navy,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              const Pill(
-                label: 'Stocks mis à jour à l’instant',
-                icon: Icons.circle,
-                background: AppColors.greenSoft,
-                foreground: AppColors.green,
-              ),
-              Pill(
-                key: const Key('header-summary'),
-                label:
-                    '${state.quantity} boîtes · Recommandé : ${state.best.name}',
-                background: AppColors.navy,
-                foreground: Colors.white,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Scaffold(
+    body: IndexedStack(
+      index: _tab,
+      children: const [SearchScreen(), ShopsScreen(), MerchantScreen()],
+    ),
+    bottomNavigationBar: NavigationBar(
+      selectedIndex: _tab,
+      onDestinationSelected: (i) => setState(() => _tab = i),
+      destinations: const [
+        NavigationDestination(
+          icon: Icon(Icons.search),
+          selectedIcon: Icon(Icons.travel_explore),
+          label: 'Rechercher',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.map_outlined),
+          selectedIcon: Icon(Icons.map),
+          label: 'Commerces',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.storefront_outlined),
+          selectedIcon: Icon(Icons.storefront),
+          label: 'Commerçant',
+        ),
+      ],
+    ),
+  );
 }

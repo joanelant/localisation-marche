@@ -1,10 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../state/app_state.dart';
+import '../models/models.dart';
+import '../state/session.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'results_screen.dart';
+import 'settings_screen.dart';
 
-/// 01 — L'utilisateur saisit le produit et la quantité souhaitée.
+/// Écran d'accueil : choisir le produit, la quantité et le rayon de recherche.
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
 
@@ -13,347 +16,401 @@ class SearchScreen extends StatefulWidget {
 }
 
 class _SearchScreenState extends State<SearchScreen> {
-  late final TextEditingController _controller = TextEditingController(
-    text: context.getInheritedWidgetOfExactType<AppScope>()!.notifier!.product,
-  );
+  Future<(List<Product>, List<Category>)>? _catalog;
+  String? _apiUrl;
+
+  Product? _product;
+  int _quantity = 5;
+  double _radiusKm = 15;
+  int? _categoryId;
+  final _fieldController = TextEditingController();
+
+  static const _radii = <(double, String)>[
+    (3, '3 km'),
+    (5, '5 km'),
+    (10, '10 km'),
+    (15, 'Tout Cotonou'),
+  ];
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final session = SessionScope.of(context);
+    // Recharge le catalogue au démarrage et quand l'adresse du serveur change.
+    if (_apiUrl != session.apiUrl) {
+      _apiUrl = session.apiUrl;
+      _loadCatalog();
+    }
+  }
+
+  void _loadCatalog() {
+    final api = SessionScope.read(context).api;
+    setState(() {
+      _catalog = Future.wait([api.products(), api.categories()])
+          .then((r) => (r[0] as List<Product>, r[1] as List<Category>));
+    });
+  }
+
+  void _select(Product p) {
+    setState(() => _product = p);
+    _fieldController.text = p.name;
+    FocusScope.of(context).unfocus();
+  }
+
+  void _search() {
+    final session = SessionScope.read(context);
+    final product = _product;
+    final position = session.position;
+    if (product == null || position == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ResultsScreen(
+          product: product,
+          quantity: _quantity,
+          radiusKm: _radiusKm,
+          from: position,
+        ),
+      ),
+    );
+  }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _fieldController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    final q = state.quantity;
+    final session = SessionScope.of(context);
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Panel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Marché Proche'),
+        actions: [
+          IconButton(
+            tooltip: 'Paramètres',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
+          ),
+        ],
+      ),
+      body: AsyncView(
+        future: _catalog,
+        onRetry: _loadCatalog,
+        builder: (context, data) {
+          final (products, categories) = data;
+          final visible = _categoryId == null
+              ? products
+              : products.where((p) => p.category?.id == _categoryId).toList();
+
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
             children: [
-              const PanelHeader(
-                number: '01',
-                title: 'Recherche',
-                subtitle:
-                    'Dites-nous ce qu’il vous faut, on compare les stocks autour de vous.',
+              const Text(
+                'Trouvez le marché ou supermarché qui a votre produit, en quantité suffisante.',
+                style: TextStyle(fontSize: 15, color: AppColors.muted),
               ),
-              const SizedBox(height: 24),
-              const Text('Produit recherché', style: labelStyle),
-              const SizedBox(height: 8),
-              TextField(
-                key: const Key('product-field'),
-                controller: _controller,
-                onChanged: state.setProduct,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.navy,
-                ),
-                decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.search, color: AppColors.muted),
-                  filled: true,
-                  fillColor: AppColors.field,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 16),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(color: AppColors.line),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(color: AppColors.green, width: 2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
-              const Text('Quantité', style: labelStyle),
-              const SizedBox(height: 8),
-              _QuantityStepper(
-                quantity: q,
-                onChanged: state.setQuantity,
+              const SizedBox(height: 16),
+              const _PositionCard(),
+              const SectionTitle('1. Produit'),
+              _ProductField(
+                controller: _fieldController,
+                products: products,
+                onSelected: _select,
+                onCleared: () => setState(() => _product = null),
               ),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  for (final n in const [2, 5, 9, 11]) ...[
-                    if (n != 2) const SizedBox(width: 8),
-                    Expanded(
-                      child: _PresetChip(
-                        label: '$n boîtes',
-                        selected: q == n,
-                        onTap: () => state.setQuantity(n),
-                      ),
+              SizedBox(
+                height: 40,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    _chip(
+                      'Tous',
+                      _categoryId == null,
+                      () => setState(() => _categoryId = null),
                     ),
+                    for (final c in categories)
+                      _chip(
+                        c.name,
+                        _categoryId == c.id,
+                        () => setState(() => _categoryId = c.id),
+                      ),
                   ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final p in visible.take(_categoryId == null ? 8 : 20))
+                    ActionChip(
+                      label: Text(p.name),
+                      avatar: _product?.id == p.id
+                          ? const Icon(
+                              Icons.check,
+                              size: 18,
+                              color: AppColors.primary,
+                            )
+                          : null,
+                      backgroundColor: _product?.id == p.id
+                          ? AppColors.primarySoft
+                          : Colors.white,
+                      side: const BorderSide(color: AppColors.line),
+                      onPressed: () => _select(p),
+                    ),
                 ],
               ),
-              const SizedBox(height: 24),
-              _ProductIllustration(
-                summary: '$q × ${state.productLabel}',
-                bestName: state.best.name,
+              const SectionTitle('2. Quantité'),
+              _QuantityStepper(
+                value: _quantity,
+                unit: _product?.unit ?? 'unité',
+                onChanged: (v) => setState(() => _quantity = v),
               ),
-              const SizedBox(height: 24),
-              PrimaryButton(
-                label: 'Rechercher près de moi',
-                icon: Icons.navigation_outlined,
-                onPressed: () {
-                  FocusScope.of(context).unfocus();
-                  state.goTo(1);
-                },
+              const SectionTitle('3. Rayon de recherche'),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final (km, label) in _radii)
+                    ChoiceChip(
+                      label: Text(label),
+                      selected: _radiusKm == km,
+                      onSelected: (_) => setState(() => _radiusKm = km),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 28),
+              FilledButton.icon(
+                key: const Key('search-button'),
+                onPressed: _product != null && session.position != null
+                    ? _search
+                    : null,
+                icon: const Icon(Icons.travel_explore),
+                label: Text(
+                  _product == null
+                      ? 'Choisissez un produit'
+                      : 'Trouver ${formatQuantity(_quantity, _product!.unit)}',
+                ),
               ),
             ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _chip(String label, bool selected, VoidCallback onTap) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onTap(),
+    ),
+  );
+}
+
+class _PositionCard extends StatelessWidget {
+  const _PositionCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final session = SessionScope.of(context);
+    final p = session.position;
+    final title = switch (session.positionSource) {
+      _ when session.locating => 'Localisation en cours…',
+      PositionSource.gps => 'Votre position GPS',
+      PositionSource.demo => 'Position de démonstration (Étoile Rouge)',
+      PositionSource.none => 'Position inconnue',
+    };
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: AppColors.user.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.my_location, color: AppColors.user),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  if (p != null)
+                    Text(
+                      '${p.lat.toStringAsFixed(4)}, ${p.lng.toStringAsFixed(4)}',
+                      style: mutedText,
+                    ),
+                  if (session.positionError != null)
+                    Text(
+                      session.positionError!,
+                      style: mutedText.copyWith(color: AppColors.danger),
+                    ),
+                ],
+              ),
+            ),
+            if (session.locating)
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              )
+            else
+              IconButton(
+                tooltip: 'Actualiser la position',
+                onPressed: session.locate,
+                icon: const Icon(Icons.refresh),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ProductField extends StatefulWidget {
+  const _ProductField({
+    required this.controller,
+    required this.products,
+    required this.onSelected,
+    required this.onCleared,
+  });
+
+  final TextEditingController controller;
+  final List<Product> products;
+  final ValueChanged<Product> onSelected;
+  final VoidCallback onCleared;
+
+  @override
+  State<_ProductField> createState() => _ProductFieldState();
+}
+
+class _ProductFieldState extends State<_ProductField> {
+  final _focusNode = FocusNode();
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  static String _normalize(String s) => s
+      .toLowerCase()
+      .replaceAll(RegExp('[éèêë]'), 'e')
+      .replaceAll(RegExp('[àâ]'), 'a')
+      .replaceAll(RegExp('[îï]'), 'i')
+      .replaceAll(RegExp('[ôö]'), 'o')
+      .replaceAll(RegExp('[ùû]'), 'u');
+
+  @override
+  Widget build(BuildContext context) {
+    return RawAutocomplete<Product>(
+      textEditingController: widget.controller,
+      focusNode: _focusNode,
+      displayStringForOption: (p) => p.name,
+      optionsBuilder: (value) {
+        final q = _normalize(value.text.trim());
+        if (q.isEmpty) return const Iterable<Product>.empty();
+        return widget.products.where((p) => _normalize(p.name).contains(q));
+      },
+      onSelected: widget.onSelected,
+      fieldViewBuilder: (context, controller, focusNode, onSubmit) => TextField(
+        key: const Key('product-field'),
+        controller: controller,
+        focusNode: focusNode,
+        onSubmitted: (_) => onSubmit(),
+        onChanged: (_) => widget.onCleared(),
+        decoration: const InputDecoration(
+          hintText: 'Ex. : boîte de sardines, riz, huile…',
+          prefixIcon: Icon(Icons.search),
+        ),
+      ),
+      optionsViewBuilder: (context, onSelect, options) => Align(
+        alignment: Alignment.topLeft,
+        child: Material(
+          elevation: 4,
+          borderRadius: BorderRadius.circular(14),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 280, maxWidth: 520),
+            child: ListView(
+              padding: EdgeInsets.zero,
+              shrinkWrap: true,
+              children: [
+                for (final p in options)
+                  ListTile(
+                    title: Text(p.name),
+                    subtitle: Text(
+                      '${p.category?.name ?? ''} · disponible dans ${p.shopCount} commerce(s)',
+                    ),
+                    onTap: () => onSelect(p),
+                  ),
+              ],
+            ),
           ),
         ),
-      ],
+      ),
     );
   }
 }
 
 class _QuantityStepper extends StatelessWidget {
-  const _QuantityStepper({required this.quantity, required this.onChanged});
-  final int quantity;
+  const _QuantityStepper({
+    required this.value,
+    required this.unit,
+    required this.onChanged,
+  });
+  final int value;
+  final String unit;
   final ValueChanged<int> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    Widget square({
-      required IconData icon,
-      required String tooltip,
-      required bool enabled,
-      required bool dark,
-      required VoidCallback onTap,
-    }) {
-      return Opacity(
-        opacity: enabled ? 1 : 0.35,
-        child: Material(
-          color: dark ? AppColors.navy : AppColors.chip,
-          borderRadius: BorderRadius.circular(12),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: enabled ? onTap : null,
-            child: Tooltip(
-              message: tooltip,
-              child: SizedBox(
-                width: 48,
-                height: 48,
-                child: Icon(icon, color: dark ? Colors.white : AppColors.navy),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        border: Border.all(color: AppColors.line),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          square(
-            icon: Icons.remove,
-            tooltip: 'Diminuer la quantité',
-            enabled: quantity > AppState.minQuantity,
-            dark: false,
-            onTap: () => onChanged(quantity - 1),
-          ),
-          Expanded(
-            child: Text.rich(
-              TextSpan(children: [
-                TextSpan(
-                  text: '$quantity',
-                  style: const TextStyle(
-                    fontSize: 32,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.navy,
-                  ),
-                ),
-                TextSpan(
-                  text: quantity > 1 ? '  boîtes' : '  boîte',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.muted,
-                  ),
-                ),
-              ]),
-              textAlign: TextAlign.center,
-            ),
-          ),
-          square(
-            icon: Icons.add,
-            tooltip: 'Augmenter la quantité',
-            enabled: quantity < AppState.maxQuantity,
-            dark: true,
-            onTap: () => onChanged(quantity + 1),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PresetChip extends StatelessWidget {
-  const _PresetChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected ? AppColors.orange : AppColors.chip,
-      shape: const StadiumBorder(),
-      elevation: selected ? 3 : 0,
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-                color: selected ? Colors.white : AppColors.navy,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ProductIllustration extends StatelessWidget {
-  const _ProductIllustration({required this.summary, required this.bestName});
-  final String summary;
-  final String bestName;
-
-  @override
-  Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(26),
-      child: Container(
-        color: const Color(0xFFEFF6FF),
-        padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
-        child: Stack(
-          clipBehavior: Clip.none,
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Row(
           children: [
-            Positioned(
-              left: -40,
-              top: -48,
-              child: _blob(80, Colors.white.withValues(alpha: 0.7)),
+            IconButton.filledTonal(
+              tooltip: 'Diminuer',
+              onPressed: value > 1 ? () => onChanged(value - 1) : null,
+              icon: const Icon(Icons.remove),
             ),
-            Positioned(
-              right: -36,
-              bottom: -56,
-              child: _blob(96, const Color(0xFFDCEEFF)),
+            Expanded(
+              child: Text(
+                formatQuantity(value, unit),
+                key: const Key('quantity'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ),
-            Column(
-              children: [
-                SizedBox(
-                  width: 190,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    alignment: Alignment.bottomCenter,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 20),
-                        decoration: BoxDecoration(
-                          borderRadius:
-                              const BorderRadius.all(Radius.elliptical(95, 60)),
-                          border: Border.all(
-                              color: const Color(0xFFC7D3E4), width: 5),
-                          gradient: const LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [Color(0xFFFDFEFF), Color(0xFFE4ECF6)],
-                          ),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x240F2A5C),
-                              blurRadius: 24,
-                              offset: Offset(0, 12),
-                            ),
-                          ],
-                        ),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          decoration: const BoxDecoration(
-                            color: Color(0xFFBFE0F5),
-                            borderRadius:
-                                BorderRadius.all(Radius.elliptical(75, 40)),
-                          ),
-                          child: const Center(
-                            child: Text('🐟', style: TextStyle(fontSize: 48)),
-                          ),
-                        ),
-                      ),
-                      const Positioned(
-                        bottom: -12,
-                        child: Pill(
-                          label: 'SARDINES',
-                          fontSize: 10,
-                          background: AppColors.navy,
-                          foreground: Colors.white,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 28),
-                Text(
-                  summary,
-                  key: const Key('product-summary'),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.navy,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text.rich(
-                  TextSpan(
-                    text: 'Recommandé pour l’instant : ',
-                    children: [
-                      TextSpan(
-                        text: bestName,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.green,
-                        ),
-                      ),
-                    ],
-                  ),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 14, color: AppColors.muted),
-                ),
-              ],
+            IconButton.filled(
+              tooltip: 'Augmenter',
+              onPressed: value < 999 ? () => onChanged(value + 1) : null,
+              icon: const Icon(Icons.add),
             ),
           ],
         ),
       ),
     );
   }
-
-  Widget _blob(double size, Color color) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-      );
 }
