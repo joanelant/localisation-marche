@@ -1,0 +1,381 @@
+openapi: 3.0.3
+info:
+  title: API Localisation de marché
+  version: 1.0.0
+  description: |
+    Trouve, à partir de la position de l'utilisateur, le marché ou supermarché de Cotonou
+    le plus approprié qui dispose du produit souhaité **en quantité suffisante**.
+
+    **Règle de recommandation** : parmi les commerces dont le stock couvre la quantité demandée,
+    le plus proche (à égalité, le moins cher). Si aucun ne suffit seul, l'API propose une
+    combinaison des commerces les plus proches.
+
+    Les routes `/api/merchant/*` exigent un jeton obtenu par `POST /api/auth/login`
+    (bouton **Authorize**). Comptes de démonstration : `etoile@marche.bj` / `marchand123`,
+    `admin@marche.bj` / `admin123`.
+servers:
+  - url: http://localhost:3000
+tags:
+  - name: Catalogue
+  - name: Commerces
+  - name: Recherche
+  - name: Authentification
+  - name: Espace commerçant
+paths:
+  /api/health:
+    get:
+      tags: [Catalogue]
+      summary: État de l'API et de la base de données
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              example: { status: ok, database: ok }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/categories:
+    get:
+      tags: [Catalogue]
+      summary: Liste des catégories de produits
+      responses:
+        '200':
+          description: Catégories
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Category' }
+  /api/products:
+    get:
+      tags: [Catalogue]
+      summary: Catalogue des produits (recherche par nom, filtre par catégorie)
+      parameters:
+        - { name: q, in: query, schema: { type: string }, example: sardine, description: Texte contenu dans le nom }
+        - { name: categoryId, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: Produits
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Product' }
+  /api/products/{id}:
+    get:
+      tags: [Catalogue]
+      summary: Détail d'un produit
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Produit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/shops:
+    get:
+      tags: [Commerces]
+      summary: Tous les marchés et supermarchés (triés par distance si la position est fournie)
+      parameters:
+        - $ref: '#/components/parameters/LatOptional'
+        - $ref: '#/components/parameters/LngOptional'
+        - { name: type, in: query, schema: { type: string, enum: [marche, supermarche] } }
+      responses:
+        '200':
+          description: Commerces
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Shop' }
+  /api/shops/{id}:
+    get:
+      tags: [Commerces]
+      summary: Détail d'un commerce avec tout son stock
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - $ref: '#/components/parameters/LatOptional'
+        - $ref: '#/components/parameters/LngOptional'
+      responses:
+        '200':
+          description: Commerce et stocks
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Shop'
+                  - type: object
+                    properties:
+                      stocks:
+                        type: array
+                        items: { $ref: '#/components/schemas/Stock' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/search:
+    get:
+      tags: [Recherche]
+      summary: Trouver le commerce recommandé pour un produit et une quantité
+      description: |
+        Calcule la distance (haversine) de chaque commerce qui référence le produit, garde ceux
+        situés dans le rayon, puis applique la règle de recommandation. La recherche est
+        enregistrée dans l'historique (`search_logs`).
+      parameters:
+        - { name: productId, in: query, required: true, schema: { type: integer }, example: 1 }
+        - { name: quantity, in: query, required: true, schema: { type: integer, minimum: 1 }, example: 5 }
+        - { name: lat, in: query, required: true, schema: { type: number }, example: 6.3727 }
+        - { name: lng, in: query, required: true, schema: { type: number }, example: 2.4088 }
+        - { name: radiusKm, in: query, schema: { type: number, default: 15 } }
+      responses:
+        '200':
+          description: Résultat de la recherche
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SearchResult' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/auth/login:
+    post:
+      tags: [Authentification]
+      summary: Connexion d'un commerçant → jeton JWT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, example: etoile@marche.bj }
+                password: { type: string, example: marchand123 }
+      responses:
+        '200':
+          description: Connecté
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  user: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/auth/me:
+    get:
+      tags: [Authentification]
+      summary: Utilisateur connecté
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Utilisateur
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/merchant/shops:
+    get:
+      tags: [Espace commerçant]
+      summary: Commerces gérés par l'utilisateur connecté (tous pour l'administrateur)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Commerces
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  allOf:
+                    - $ref: '#/components/schemas/Shop'
+                    - type: object
+                      properties:
+                        productCount: { type: integer }
+                        outOfStockCount: { type: integer }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/merchant/shops/{shopId}/stocks:
+    get:
+      tags: [Espace commerçant]
+      summary: Stock d'un commerce géré
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: shopId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Stock
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  shop: { $ref: '#/components/schemas/Shop' }
+                  stocks:
+                    type: array
+                    items: { $ref: '#/components/schemas/Stock' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/merchant/shops/{shopId}/stocks/{productId}:
+    put:
+      tags: [Espace commerçant]
+      summary: Créer ou mettre à jour le stock et le prix d'un produit
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: shopId, in: path, required: true, schema: { type: integer } }
+        - { name: productId, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quantity, price]
+              properties:
+                quantity: { type: integer, minimum: 0, example: 25 }
+                price: { type: integer, minimum: 1, description: Prix unitaire en FCFA, example: 350 }
+      responses:
+        '200':
+          description: Stock mis à jour
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Stock' }
+        '201':
+          description: Produit ajouté au commerce
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Stock' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [Espace commerçant]
+      summary: Retirer un produit du commerce
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: shopId, in: path, required: true, schema: { type: integer } }
+        - { name: productId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '204': { description: Retiré }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/merchant/stats:
+    get:
+      tags: [Espace commerçant]
+      summary: Produits les plus recherchés et recherches sans commerce suffisant
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Statistiques
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    productId: { type: integer }
+                    productName: { type: string }
+                    searches: { type: integer }
+                    unmetSearches: { type: integer }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    LatOptional: { name: lat, in: query, schema: { type: number }, example: 6.3727 }
+    LngOptional: { name: lng, in: query, schema: { type: number }, example: 2.4088 }
+  responses:
+    Error:
+      description: Erreur
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string, example: BAD_REQUEST }
+            message: { type: string }
+    Category:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        productCount: { type: integer }
+    Product:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string, example: Boîte de sardines }
+        unit: { type: string, example: boîte }
+        category: { $ref: '#/components/schemas/Category' }
+        shopCount: { type: integer, description: Commerces qui en ont en stock }
+        totalStock: { type: integer }
+    Shop:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string, example: Marché Gbégamey }
+        type: { type: string, enum: [marche, supermarche] }
+        address: { type: string }
+        district: { type: string }
+        latitude: { type: number }
+        longitude: { type: number }
+        phone: { type: string, nullable: true }
+        openingHours: { type: string, nullable: true }
+        distanceKm: { type: number, description: À vol d'oiseau (si position fournie) }
+        walkMinutes: { type: integer }
+        motoMinutes: { type: integer }
+    Stock:
+      type: object
+      properties:
+        productId: { type: integer }
+        productName: { type: string }
+        unit: { type: string }
+        category: { type: string }
+        quantity: { type: integer }
+        price: { type: integer, description: FCFA }
+        updatedAt: { type: string, format: date-time }
+    Offer:
+      type: object
+      properties:
+        shop: { $ref: '#/components/schemas/Shop' }
+        distanceKm: { type: number }
+        stock: { type: integer }
+        price: { type: integer }
+        updatedAt: { type: string, format: date-time }
+        sufficient: { type: boolean }
+        missing: { type: integer }
+        totalPrice: { type: integer }
+    SearchResult:
+      type: object
+      properties:
+        product: { type: object, properties: { id: { type: integer }, name: { type: string }, unit: { type: string } } }
+        quantity: { type: integer }
+        origin: { type: object, properties: { lat: { type: number }, lng: { type: number } } }
+        radiusKm: { type: number }
+        recommended:
+          allOf: [{ $ref: '#/components/schemas/Offer' }]
+          nullable: true
+        results:
+          type: array
+          items: { $ref: '#/components/schemas/Offer' }
+        combination:
+          type: object
+          nullable: true
+          properties:
+            parts:
+              type: array
+              items:
+                type: object
+                properties:
+                  shop: { $ref: '#/components/schemas/Shop' }
+                  take: { type: integer }
+                  price: { type: integer }
+                  subtotal: { type: integer }
+            totalPrice: { type: integer }
+            maxDistanceKm: { type: number }
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: string }
+        role: { type: string, enum: [merchant, admin] }
