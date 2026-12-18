@@ -61,7 +61,7 @@ cd front && flutter test    # 6 tests (formatage, JSON, parcours recherche et co
 
 ## Membres du groupe
 
-| Nom et prénoms | Rôle |
-|----------------|------|
-| ANATO Joanel | _à compléter_ |
-| _à compléter_ | _à compléter_ |
+1. ANATO Joanel
+2. DJANTA Mahamoud
+3. WEHA Geospau
+4. HOUETO Beckham
