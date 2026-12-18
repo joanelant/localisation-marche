@@ -1,0 +1,13 @@
+{
+  "name": "localisation-marche-rapport",
+  "private": true,
+  "type": "module",
+  "description": "Génère le rapport PDF (diagrammes Mermaid rendus par Firefox).",
+  "scripts": {
+    "build": "node build.js"
+  },
+  "devDependencies": {
+    "mermaid": "^13.0.0",
+    "puppeteer-core": "^26.3.0"
+  }
+}

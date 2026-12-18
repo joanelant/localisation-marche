@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Rapport — Marché Proche : localisation de marché et supermarché</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ===================================================== PAGE DE GARDE -->
+<section class="cover">
+  <p class="cover-kicker">Projet de développement mobile</p>
+  <h1>Marché Proche</h1>
+  <p class="cover-sub">Application de localisation de marché moderne et supermarché</p>
+  <p class="cover-pitch">Indiquer, à partir de la position de l’utilisateur, le marché ou
+    supermarché le plus approprié qui dispose du produit souhaité en quantité suffisante.</p>
+
+  <table class="cover-table">
+    <tr><th>Application mobile</th><td>Flutter (Android, iOS, Web)</td></tr>
+    <tr><th>API</th><td>Node.js · Express · MySQL</td></tr>
+    <tr><th>Ville de démonstration</th><td>Cotonou (Bénin)</td></tr>
+    <tr><th>Dépôt GitHub</th><td>github.com/joanelant/localisation-marche</td></tr>
+    <tr><th>Date</th><td>Décembre 2026</td></tr>
+  </table>
+
+  <h2 class="cover-h2">Membres du groupe</h2>
+  <table class="members">
+    <thead><tr><th>N°</th><th>Nom et prénoms</th><th>Rôle dans le projet</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>ANATO Joanel</td><td>À compléter</td></tr>
+      <tr><td>2</td><td>À compléter</td><td>À compléter</td></tr>
+      <tr><td>3</td><td>À compléter</td><td>À compléter</td></tr>
+      <tr><td>4</td><td>À compléter</td><td>À compléter</td></tr>
+      <tr><td>5</td><td>À compléter</td><td>À compléter</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ===================================================== SOMMAIRE -->
+<section class="toc page">
+  <h2>Sommaire</h2>
+  <ol>
+    <li>Contexte et problématique</li>
+    <li>Analyse des besoins
+      <ol><li>Acteurs</li><li>Besoins fonctionnels</li><li>Besoins non fonctionnels</li>
+        <li>Diagramme de cas d’utilisation</li><li>Description du cas « Rechercher un produit »</li></ol></li>
+    <li>Conception
+      <ol><li>Architecture générale</li><li>Diagramme de classes</li><li>Modèle de données (MySQL)</li>
+        <li>Algorithme de recommandation (diagramme d’activité)</li>
+        <li>Diagramme de séquence : rechercher un produit</li>
+        <li>Diagramme de séquence : mettre à jour un stock</li></ol></li>
+    <li>Fonctionnement de l’API
+      <ol><li>Principes</li><li>Liste des routes</li><li>Exemple : la recherche</li>
+        <li>Authentification</li><li>Gestion des erreurs</li><li>Organisation du code</li></ol></li>
+    <li>Application mobile</li>
+    <li>Installation et tests</li>
+    <li>Limites et perspectives</li>
+  </ol>
+</section>
+
+<!-- ===================================================== 1. CONTEXTE -->
+<section class="page">
+  <h2>1. Contexte et problématique</h2>
+
+  <h3>1.1 Contexte</h3>
+  <p>À Cotonou, comme dans la plupart des villes d’Afrique de l’Ouest, les achats du quotidien se
+    répartissent entre les <strong>marchés</strong> (Dantokpa, Ganhi, Saint-Michel, Gbégamey…) et un
+    nombre croissant de <strong>supermarchés</strong> de quartier. Avant de se déplacer, l’acheteur
+    ne sait pas si le commerce le plus proche dispose du produit qu’il cherche, et surtout
+    <strong>en quelle quantité</strong>.</p>
+
+  <h3>1.2 Problématique</h3>
+  <p>Le commerce le plus proche n’est pas toujours le bon choix. Une ménagère qui a besoin de
+    cinq boîtes de sardines peut se rendre au supermarché voisin, n’y trouver que deux boîtes,
+    puis devoir repartir ailleurs : temps perdu, frais de zémidjan payés deux fois.</p>
+  <blockquote>Comment indiquer à l’utilisateur, à partir de sa position, le commerce le plus
+    approprié qui dispose du produit souhaité <em>en quantité suffisante</em>, même s’il est un
+    peu plus loin que d’autres ?</blockquote>
+
+  <h3>1.3 Objectifs</h3>
+  <ul>
+    <li>Rechercher un produit et préciser la quantité voulue.</li>
+    <li>Localiser l’utilisateur (GPS) et calculer la distance jusqu’à chaque commerce.</li>
+    <li>Vérifier les stocks et recommander le commerce le plus proche <strong>dont le stock
+      suffit</strong>.</li>
+    <li>Afficher les commerces sur une carte et guider l’utilisateur (itinéraire).</li>
+    <li>Permettre aux commerçants de tenir leurs stocks à jour, pour que l’information reste fiable.</li>
+  </ul>
+
+  <h3>1.4 Solution proposée</h3>
+  <p>Le projet comporte deux parties qui communiquent par une API REST :</p>
+  <ul>
+    <li><strong>Le back</strong> : une API Node.js / Express reliée à une base MySQL. Elle détient les
+      commerces, les produits et les stocks, et applique la règle de recommandation.</li>
+    <li><strong>Le front</strong> : une application mobile Flutter. Elle lit la position GPS, interroge
+      l’API, affiche le résultat sur une carte OpenStreetMap et propose un espace commerçant.</li>
+  </ul>
+  <p class="note">Données de démonstration : les marchés cités existent réellement (coordonnées
+    approximatives) ; les supermarchés, les commerçants, les stocks et les prix sont fictifs.</p>
+</section>
+
+<!-- ===================================================== 2. ANALYSE -->
+<section class="page">
+  <h2>2. Analyse des besoins</h2>
+
+  <h3>2.1 Acteurs</h3>
+  <table>
+    <thead><tr><th>Acteur</th><th>Type</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Client</strong></td><td>Principal</td><td>Cherche un produit, en précise la quantité et se rend au commerce recommandé. Aucun compte n’est nécessaire.</td></tr>
+      <tr><td><strong>Commerçant</strong></td><td>Principal</td><td>Gère un ou plusieurs commerces ; se connecte pour mettre à jour les quantités et les prix.</td></tr>
+      <tr><td><strong>Administrateur</strong></td><td>Principal</td><td>Spécialisation du commerçant : gère les stocks de tous les commerces.</td></tr>
+      <tr><td><strong>GPS</strong></td><td>Secondaire (système)</td><td>Fournit la position de l’appareil.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.2 Besoins fonctionnels</h3>
+  <table>
+    <thead><tr><th>Réf.</th><th>Besoin</th><th>Route de l’API</th></tr></thead>
+    <tbody>
+      <tr><td>BF1</td><td>Rechercher un produit dans le catalogue (par nom ou catégorie)</td><td><code>GET /api/products</code>, <code>GET /api/categories</code></td></tr>
+      <tr><td>BF2</td><td>Indiquer la quantité souhaitée et le rayon de recherche</td><td>paramètres de <code>/api/search</code></td></tr>
+      <tr><td>BF3</td><td>Localiser l’utilisateur</td><td>GPS de l’appareil (côté application)</td></tr>
+      <tr><td>BF4</td><td>Obtenir le commerce recommandé, les autres commerces et leur stock</td><td><code>GET /api/search</code></td></tr>
+      <tr><td>BF5</td><td>Proposer une combinaison de commerces si aucun ne suffit seul</td><td><code>GET /api/search</code> (champ <code>combination</code>)</td></tr>
+      <tr><td>BF6</td><td>Voir les commerces sur une carte, consulter la fiche d’un commerce</td><td><code>GET /api/shops</code>, <code>GET /api/shops/:id</code></td></tr>
+      <tr><td>BF7</td><td>Ouvrir l’itinéraire, appeler le commerce</td><td>Google Maps / téléphone (côté application)</td></tr>
+      <tr><td>BF8</td><td>S’authentifier en tant que commerçant</td><td><code>POST /api/auth/login</code></td></tr>
+      <tr><td>BF9</td><td>Modifier, ajouter ou retirer un produit du stock de son commerce</td><td><code>PUT</code> / <code>DELETE /api/merchant/shops/:id/stocks/:productId</code></td></tr>
+      <tr><td>BF10</td><td>Consulter les produits les plus recherchés</td><td><code>GET /api/merchant/stats</code></td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.3 Besoins non fonctionnels</h3>
+  <ul>
+    <li><strong>Fiabilité</strong> : un commerce n’est jamais recommandé si son stock ne couvre pas la quantité demandée.</li>
+    <li><strong>Sécurité</strong> : mots de passe hachés (bcrypt), routes commerçant protégées par jeton JWT, un commerçant ne peut modifier que ses propres commerces, requêtes SQL paramétrées.</li>
+    <li><strong>Performance</strong> : une recherche = deux requêtes SQL indexées ; réponse en quelques millisecondes.</li>
+    <li><strong>Ergonomie</strong> : trois onglets, résultat lisible d’un coup d’œil (carte + carte « Recommandé »), messages d’erreur en français.</li>
+    <li><strong>Portabilité</strong> : une seule base de code Flutter pour Android, iOS et le Web.</li>
+    <li><strong>Documentation</strong> : API décrite au format OpenAPI, consultable dans Swagger UI.</li>
+  </ul>
+</section>
+
+<section class="page">
+  <h3>2.4 Diagramme de cas d’utilisation</h3>
+  <figure class="diagram" style="--mh:150mm">
+    <img src="cas-utilisation.svg" alt="Diagramme de cas d'utilisation">
+    <figcaption>Figure 1 — Cas d’utilisation. « Rechercher » et « Consulter la carte » incluent la
+      localisation ; la gestion des stocks inclut l’authentification. L’administrateur hérite des
+      cas du commerçant.</figcaption>
+  </figure>
+
+  <h3>2.5 Description du cas « Rechercher un produit et une quantité »</h3>
+  <table class="usecase">
+    <tr><th>Acteurs</th><td>Client (principal), GPS (secondaire)</td></tr>
+    <tr><th>Préconditions</th><td>L’API est joignable. La position est connue (GPS, ou position de démonstration si le GPS est refusé).</td></tr>
+    <tr><th>Scénario nominal</th><td>
+      <ol>
+        <li>Le client tape le nom du produit ou le choisit dans une catégorie.</li>
+        <li>Il règle la quantité (boutons − / +) et le rayon de recherche.</li>
+        <li>Il appuie sur « Trouver ».</li>
+        <li>L’application envoie <code>GET /api/search</code> avec le produit, la quantité et sa position.</li>
+        <li>L’API renvoie le commerce recommandé et la liste des commerces triés.</li>
+        <li>L’application affiche la carte, la carte « Recommandé pour vous » et la liste.</li>
+        <li>Le client ouvre l’itinéraire ou la fiche du commerce.</li>
+      </ol></td></tr>
+    <tr><th>Scénarios alternatifs</th><td>
+      <p><strong>5a.</strong> Aucun commerce n’a assez de stock seul : l’API renvoie <code>recommended: null</code> et une combinaison de commerces proches ; l’application l’affiche.</p>
+      <p><strong>5b.</strong> Aucun commerce dans le rayon : l’application invite à élargir le rayon.</p>
+      <p><strong>4a.</strong> Serveur injoignable : message d’erreur et bouton « Réessayer ».</p></td></tr>
+    <tr><th>Postcondition</th><td>La recherche est enregistrée dans l’historique (<code>search_logs</code>), utilisé pour les statistiques des commerçants.</td></tr>
+  </table>
+</section>
+
+<!-- ===================================================== 3. CONCEPTION -->
+<section class="page">
+  <h2>3. Conception</h2>
+
+  <h3>3.1 Architecture générale</h3>
+  <p>L’architecture est de type <strong>client–serveur à trois niveaux</strong> : l’application
+    mobile (présentation) appelle l’API REST (logique métier) qui lit et écrit dans MySQL
+    (données). L’application ne parle jamais directement à la base de données.</p>
+  <figure class="diagram" style="--mh:85mm">
+<pre class="mermaid">
+flowchart LR
+  subgraph TEL["Téléphone Android / iOS"]
+    APP["Application Flutter<br/>Marché Proche"]
+    GPS(["GPS"])
+  end
+  subgraph SRV["Serveur Node.js"]
+    API["API REST Express<br/>port 3000"]
+    SW["Swagger UI<br/>/api-docs"]
+  end
+  DB[("MySQL / MariaDB<br/>localisation_marche")]
+  OSM["Tuiles OpenStreetMap"]
+  GM["Google Maps<br/>(itinéraire)"]
+  GPS -- "position" --> APP
+  APP -- "HTTP + JSON<br/>jeton JWT (commerçants)" --> API
+  API -- "SQL paramétré (mysql2)" --> DB
+  API --- SW
+  APP -- "HTTPS" --> OSM
+  APP -- "lien" --> GM
+</pre>
+    <figcaption>Figure 2 — Architecture et déploiement.</figcaption>
+  </figure>
+
+  <h3>3.2 Diagramme de classes</h3>
+  <p>Le modèle métier est centré sur la classe d’association <strong>Stock</strong>, qui relie un
+    <em>Commerce</em> et un <em>Produit</em> et porte la quantité et le prix. Les deux services
+    de l’API (<em>ServiceGeo</em> et <em>ServiceRecommandation</em>) contiennent la logique de calcul.</p>
+  <figure class="diagram" style="--mh:125mm">
+<pre class="mermaid">
+classDiagram
+  direction LR
+  class Utilisateur {
+    +int id
+    +String nom
+    +String email
+    -String motDePasseHash
+    +Role role
+    +seConnecter(email, motDePasse) JetonJWT
+  }
+  class Commerce {
+    +int id
+    +String nom
+    +TypeCommerce type
+    +String adresse
+    +String quartier
+    +double latitude
+    +double longitude
+    +String telephone
+    +String horaires
+  }
+  class Stock {
+    +int quantite
+    +int prixFcfa
+    +DateTime misAJourLe
+    +suffit(quantite) bool
+  }
+  class Produit {
+    +int id
+    +String nom
+    +String unite
+  }
+  class Categorie {
+    +int id
+    +String nom
+  }
+  class Recherche {
+    +int id
+    +int quantite
+    +double latitude
+    +double longitude
+    +DateTime date
+  }
+  class ServiceGeo {
+    +haversineKm(a, b) double
+    +tempsDeTrajet(distanceKm) Temps
+  }
+  class ServiceRecommandation {
+    +recommander(offres, quantite) Resultat
+    +combiner(offres, quantite) Combinaison
+  }
+  class TypeCommerce {
+    &lt;&lt;enumeration&gt;&gt;
+    MARCHE
+    SUPERMARCHE
+  }
+  class Role {
+    &lt;&lt;enumeration&gt;&gt;
+    COMMERCANT
+    ADMIN
+  }
+  Utilisateur "0..1" -- "0..*" Commerce : gère
+  Commerce "1" -- "0..*" Stock : propose
+  Stock "0..*" -- "1" Produit : concerne
+  Categorie "1" -- "1..*" Produit : classe
+  Recherche "0..*" --> "1" Produit : porte sur
+  Recherche "0..*" --> "0..1" Commerce : a recommandé
+  Commerce ..> TypeCommerce
+  Utilisateur ..> Role
+  ServiceRecommandation ..> Stock : lit
+  ServiceRecommandation ..> ServiceGeo : utilise
+</pre>
+    <figcaption>Figure 3 — Diagramme de classes.</figcaption>
+  </figure>
+</section>
+
+<section class="page">
+  <h3>3.3 Modèle de données (MySQL)</h3>
+  <p>Le diagramme de classes est traduit en six tables InnoDB (script <code>back/database/schema.sql</code>).
+    La classe d’association <em>Stock</em> devient la table <code>stocks</code>, de clé primaire
+    composée <code>(shop_id, product_id)</code>.</p>
+  <figure class="diagram" style="--mh:200mm">
+<pre class="mermaid">
+erDiagram
+  users |o--o{ shops : "gère"
+  shops ||--o{ stocks : "propose"
+  products ||--o{ stocks : "est stocké"
+  categories ||--|{ products : "classe"
+  products ||--o{ search_logs : "est recherché"
+  shops |o--o{ search_logs : "est recommandé"
+  users {
+    int id PK
+    varchar name
+    varchar email UK
+    varchar password_hash
+    enum role "merchant | admin"
+  }
+  shops {
+    int id PK
+    varchar name
+    enum type "marche | supermarche"
+    varchar address
+    varchar district
+    decimal latitude
+    decimal longitude
+    varchar phone
+    varchar opening_hours
+    int owner_id FK
+  }
+  categories {
+    int id PK
+    varchar name UK
+  }
+  products {
+    int id PK
+    varchar name UK
+    varchar unit
+    int category_id FK
+  }
+  stocks {
+    int shop_id PK, FK
+    int product_id PK, FK
+    int quantity
+    int price "FCFA"
+    timestamp updated_at
+  }
+  search_logs {
+    int id PK
+    int product_id FK
+    int quantity
+    decimal latitude
+    decimal longitude
+    int recommended_shop_id FK
+    timestamp created_at
+  }
+</pre>
+    <figcaption>Figure 4 — Modèle physique de données.</figcaption>
+  </figure>
+</section>
+
+<section class="page">
+  <h3>3.4 Algorithme de recommandation</h3>
+  <p>C’est le cœur du projet (<code>back/src/services/recommendation.js</code>). La règle est :
+    <strong>parmi les commerces dont le stock couvre la quantité demandée, recommander le plus
+    proche</strong> (à distance égale, le moins cher). Un commerce plus proche mais sans assez de
+    stock n’est jamais recommandé : c’est exactement le cas « 2 boîtes au supermarché d’à côté,
+    12 au marché un peu plus loin ».</p>
+  <p>La distance est calculée « à vol d’oiseau » par la formule de <strong>haversine</strong> :</p>
+  <p class="formula">d = 2R · arcsin( √( sin²(Δφ/2) + cos φ<sub>1</sub> · cos φ<sub>2</sub> · sin²(Δλ/2) ) ), &nbsp; R = 6 371 km</p>
+  <p>Les temps de trajet sont estimés en majorant cette distance de 30 % (détours en ville), à
+    5 km/h à pied et 20 km/h en zémidjan.</p>
+  <figure class="diagram" style="--mh:235mm; break-before: page">
+<pre class="mermaid">
+flowchart TD
+  S(["Début : produit P, quantité Q, position U, rayon R"]) --> L["Lire les commerces qui référencent P<br/>(stock, prix, coordonnées)"]
+  L --> D["Calculer la distance haversine<br/>de chaque commerce depuis U"]
+  D --> F{"distance ≤ R ?"}
+  F -- "non" --> X["Écarter le commerce"]
+  F -- "oui" --> T{"stock ≥ Q ?"}
+  T -- "oui" --> SUF["Liste « suffisant »"]
+  T -- "non" --> INS["Liste « insuffisant »<br/>+ quantité manquante"]
+  SUF --> TRI["Trier chaque liste par distance, puis par prix"]
+  INS --> TRI
+  TRI --> V{"Liste « suffisant »<br/>vide ?"}
+  V -- "non" --> REC["Recommandé = premier<br/>de la liste « suffisant »"]
+  V -- "oui" --> TOT{"Stock total ≥ Q ?"}
+  TOT -- "oui" --> COMB["Combinaison : prendre dans les commerces<br/>les plus proches jusqu'à atteindre Q"]
+  TOT -- "non" --> NONE["Aucune recommandation"]
+  REC --> LOG["Enregistrer la recherche (search_logs)"]
+  COMB --> LOG
+  NONE --> LOG
+  LOG --> E(["Réponse JSON : recommended, results, combination"])
+</pre>
+    <figcaption>Figure 5 — Diagramme d’activité de la recherche.</figcaption>
+  </figure>
+</section>
+
+<section class="page">
+  <h3>3.5 Diagramme de séquence : rechercher un produit</h3>
+  <figure class="diagram" style="--mh:215mm">
+<pre class="mermaid">
+sequenceDiagram
+  autonumber
+  actor C as Client
+  participant A as App Flutter
+  participant G as GPS
+  participant API as API Express
+  participant DB as MySQL
+  A->>G: getCurrentPosition()
+  G-->>A: (6.3727, 2.4088)
+  C->>A: Choisit « Boîte de sardines », quantité 5
+  C->>A: Appuie sur « Trouver 5 boîtes »
+  A->>API: GET /api/search?productId=1&quantity=5&lat=6.3727&lng=2.4088&radiusKm=15
+  API->>API: Valider les paramètres
+  alt paramètre invalide
+    API-->>A: 400 BAD_REQUEST
+  end
+  API->>DB: SELECT … FROM products WHERE id = 1
+  alt produit inconnu
+    API-->>A: 404 NOT_FOUND
+  end
+  API->>DB: SELECT … FROM stocks JOIN shops WHERE product_id = 1
+  DB-->>API: offres (stock, prix, coordonnées)
+  API->>API: distance haversine, filtre par rayon
+  API->>API: recommend(offres, 5)
+  API->>DB: INSERT INTO search_logs
+  API-->>A: 200 { recommended, results, combination }
+  A-->>C: Carte + « Recommandé pour vous » + liste des commerces
+</pre>
+    <figcaption>Figure 6 — Séquence de la recherche.</figcaption>
+  </figure>
+</section>
+
+<section class="page">
+  <h3>3.6 Diagramme de séquence : mettre à jour un stock</h3>
+  <figure class="diagram" style="--mh:215mm">
+<pre class="mermaid">
+sequenceDiagram
+  autonumber
+  actor M as Commerçant
+  participant A as App Flutter
+  participant API as API Express
+  participant DB as MySQL
+  M->>A: Saisit son e-mail et son mot de passe
+  A->>API: POST /api/auth/login
+  API->>DB: SELECT … FROM users WHERE email = ?
+  API->>API: bcrypt.compare(motDePasse, hash)
+  alt identifiants incorrects
+    API-->>A: 401 UNAUTHORIZED
+  else identifiants corrects
+    API-->>A: 200 { token (JWT, 8 h), user }
+  end
+  M->>A: Modifie « Boîte de sardines » : 30 boîtes, 375 FCFA
+  A->>API: PUT /api/merchant/shops/9/stocks/1 + Authorization: Bearer JWT
+  API->>API: Vérifier la signature et l'expiration du jeton
+  API->>DB: SELECT owner_id FROM shops WHERE id = 9
+  alt commerce géré par un autre commerçant
+    API-->>A: 403 FORBIDDEN
+  else commerce géré (ou administrateur)
+    API->>DB: INSERT INTO stocks … ON DUPLICATE KEY UPDATE
+    API-->>A: 200 ligne de stock à jour
+  end
+  A-->>M: « Stock enregistré »
+  Note over API,DB: La recherche suivante d'un client voit le nouveau stock immédiatement.
+</pre>
+    <figcaption>Figure 7 — Séquence de l’authentification et de la mise à jour d’un stock.</figcaption>
+  </figure>
+</section>
+
+<!-- ===================================================== 4. API -->
+<section class="page">
+  <h2>4. Fonctionnement de l’API</h2>
+
+  <h3>4.1 Principes</h3>
+  <ul>
+    <li><strong>Style REST</strong> : des ressources (<code>products</code>, <code>shops</code>, <code>stocks</code>) manipulées par les verbes HTTP <code>GET</code>, <code>POST</code>, <code>PUT</code>, <code>DELETE</code>.</li>
+    <li><strong>Format</strong> : JSON en UTF-8, en entrée comme en sortie. Positions en degrés décimaux, distances en km, prix en FCFA.</li>
+    <li><strong>Adresse de base</strong> : <code>http://&lt;serveur&gt;:3000/api</code>. Sur l’émulateur Android, le PC est joignable à <code>10.0.2.2</code>.</li>
+    <li><strong>Sans état</strong> : aucune session côté serveur ; le commerçant présente son jeton JWT à chaque requête.</li>
+    <li><strong>Documentation interactive</strong> : <code>http://localhost:3000/api-docs</code> (Swagger UI, généré depuis <code>back/openapi.yaml</code>) permet d’essayer chaque route depuis le navigateur.</li>
+  </ul>
+
+  <h3>4.2 Liste des routes</h3>
+  <table class="routes">
+    <thead><tr><th>Méthode</th><th>Route</th><th>Rôle</th><th>Accès</th></tr></thead>
+    <tbody>
+      <tr><td><span class="verb get">GET</span></td><td><code>/api/health</code></td><td>État de l’API et de la base</td><td>Public</td></tr>
+      <tr><td><span class="verb get">GET</span></td><td><code>/api/categories</code></td><td>Catégories de produits</td><td>Public</td></tr>
+      <tr><td><span class="verb get">GET</span></td><td><code>/api/products?q=&amp;categoryId=</code></td><td>Catalogue filtrable (autocomplétion)</td><td>Public</td></tr>
+      <tr><td><span class="verb get">GET</span></td><td><code>/api/products/:id</code></td><td>Détail d’un produit</td><td>Public</td></tr>
+      <tr><td><span class="verb get">GET</span></td><td><code>/api/shops?lat=&amp;lng=&amp;type=</code></td><td>Commerces, triés par distance</td><td>Public</td></tr>
+      <tr><td><span class="verb get">GET</span></td><td><code>/api/shops/:id?lat=&amp;lng=</code></td><td>Fiche d’un commerce et tout son stock</td><td>Public</td></tr>
+      <tr class="key"><td><span class="verb get">GET</span></td><td><code>/api/search?productId=&amp;quantity=&amp;lat=&amp;lng=&amp;radiusKm=</code></td><td><strong>Recherche et recommandation</strong></td><td>Public</td></tr>
+      <tr><td><span class="verb post">POST</span></td><td><code>/api/auth/login</code></td><td>Connexion → jeton JWT</td><td>Public</td></tr>
+      <tr><td><span class="verb get">GET</span></td><td><code>/api/auth/me</code></td><td>Utilisateur connecté</td><td>JWT</td></tr>
+      <tr><td><span class="verb get">GET</span></td><td><code>/api/merchant/shops</code></td><td>Commerces gérés (tous pour l’admin)</td><td>JWT</td></tr>
+      <tr><td><span class="verb get">GET</span></td><td><code>/api/merchant/shops/:shopId/stocks</code></td><td>Stock d’un commerce géré</td><td>JWT</td></tr>
+      <tr><td><span class="verb put">PUT</span></td><td><code>/api/merchant/shops/:shopId/stocks/:productId</code></td><td>Créer / modifier quantité et prix</td><td>JWT + propriétaire</td></tr>
+      <tr><td><span class="verb delete">DELETE</span></td><td><code>/api/merchant/shops/:shopId/stocks/:productId</code></td><td>Retirer un produit du commerce</td><td>JWT + propriétaire</td></tr>
+      <tr><td><span class="verb get">GET</span></td><td><code>/api/merchant/stats</code></td><td>Produits les plus recherchés</td><td>JWT</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="page">
+  <h3>4.3 Exemple : la recherche</h3>
+  <p>Requête envoyée par l’application quand le client cherche 5 boîtes de sardines depuis le
+    carrefour de l’Étoile Rouge :</p>
+<pre class="code">GET /api/search?productId=1&amp;quantity=5&amp;lat=6.3727&amp;lng=2.4088&amp;radiusKm=15</pre>
+  <p>Réponse réelle de l’API (extrait, deux commerces sur treize) :</p>
+<pre class="code">{
+  "product":  { "id": 1, "name": "Boîte de sardines", "unit": "boîte" },
+  "quantity": 5,
+  "origin":   { "lat": 6.3727, "lng": 2.4088 },
+  "radiusKm": 15,
+  "recommended": {
+    "shop": { "id": 4, "name": "Marché Gbégamey", "type": "marche",
+              "district": "Gbégamey", "latitude": 6.364, "longitude": 2.4015,
+              "distanceKm": 1.26, "walkMinutes": 20, "motoMinutes": 5, … },
+    "distanceKm": 1.26, "stock": 12, "price": 325,
+    "sufficient": true, "missing": 0, "totalPrice": 1625
+  },
+  "results": [
+    { "shop": { "name": "Marché Gbégamey", … },    "distanceKm": 1.26, "stock": 12,
+      "sufficient": true,  "missing": 0, … },
+    …
+    { "shop": { "name": "Supermarché Étoile", … }, "distanceKm": 0.2,  "stock": 2,
+      "sufficient": false, "missing": 3, … }
+  ],
+  "combination": null
+}</pre>
+  <p>Le <em>Supermarché Étoile</em> est à 200 m mais n’a que 2 boîtes : il est classé parmi les
+    commerces insuffisants (<code>"missing": 3</code>). Le <em>Marché Gbégamey</em>, à 1,26 km avec
+    12 boîtes, est recommandé. Les commerces suffisants sont listés d’abord, chacun trié par
+    distance. Si aucun commerce ne suffisait, <code>recommended</code> vaudrait <code>null</code> et
+    <code>combination</code> proposerait de répartir l’achat entre les commerces les plus proches.</p>
+
+  <h3>4.4 Authentification</h3>
+  <ol>
+    <li>Le commerçant envoie <code>POST /api/auth/login</code> avec <code>{ "email", "password" }</code>.</li>
+    <li>L’API compare le mot de passe au hachage <strong>bcrypt</strong> stocké dans <code>users</code>.</li>
+    <li>Elle renvoie un <strong>jeton JWT</strong> signé (HS256), valable 8 heures, qui contient l’identifiant et le rôle.</li>
+    <li>L’application l’envoie ensuite dans l’en-tête <code>Authorization: Bearer &lt;jeton&gt;</code>.</li>
+    <li>Le middleware <code>requireAuth</code> vérifie la signature ; chaque route vérifie ensuite que le commerce appartient au commerçant (sauf pour l’administrateur).</li>
+  </ol>
+
+  <h3>4.5 Gestion des erreurs</h3>
+  <p>Toutes les erreurs ont le même format : <code>{ "error": { "code": "…", "message": "…" } }</code>, avec un message en français affichable tel quel.</p>
+  <table>
+    <thead><tr><th>Code HTTP</th><th>code</th><th>Cas</th></tr></thead>
+    <tbody>
+      <tr><td>400</td><td>BAD_REQUEST</td><td>Paramètre manquant ou hors bornes (ex. quantité 0), JSON invalide</td></tr>
+      <tr><td>401</td><td>UNAUTHORIZED</td><td>Identifiants incorrects, jeton absent, invalide ou expiré</td></tr>
+      <tr><td>403</td><td>FORBIDDEN</td><td>Modification du stock d’un commerce géré par un autre</td></tr>
+      <tr><td>404</td><td>NOT_FOUND</td><td>Produit, commerce ou route inconnus</td></tr>
+      <tr><td>503</td><td>DATABASE_UNAVAILABLE</td><td>MySQL injoignable</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="page">
+  <h3>4.6 Organisation du code de l’API</h3>
+  <figure class="diagram" style="--mh:170mm">
+<pre class="mermaid">
+flowchart TB
+  SRV["server.js<br/>démarre le serveur HTTP"] --> APPJS["app.js<br/>CORS, JSON, Swagger, format d'erreur"]
+  APPJS --> RC["routes/catalog.js<br/>/categories, /products"]
+  APPJS --> RS["routes/shops.js<br/>/shops"]
+  APPJS --> RSE["routes/search.js<br/>/search"]
+  APPJS --> RA["routes/auth.js<br/>/auth/login, /auth/me"]
+  APPJS --> RM["routes/merchant.js<br/>/merchant/*"]
+  RA --> MW["middleware/auth.js<br/>signature et vérification JWT"]
+  RM --> MW
+  RSE --> REC["services/recommendation.js<br/>recommend(), combine()"]
+  RSE --> GEO["services/geo.js<br/>haversineKm(), travelTimes()"]
+  RS --> GEO
+  RC --> DBJS["db.js<br/>pool de connexions mysql2"]
+  RS --> DBJS
+  RSE --> DBJS
+  RA --> DBJS
+  RM --> DBJS
+  DBJS --> MY[("MySQL")]
+</pre>
+    <figcaption>Figure 8 — Découpage de l’API en couches : routes, services métier, accès aux données.</figcaption>
+  </figure>
+  <p>Les services métier (<code>geo.js</code>, <code>recommendation.js</code>) sont des fonctions pures,
+    sans accès à la base : ils sont testés isolément. Les routes valident les paramètres, appellent
+    la base et les services, puis mettent en forme la réponse JSON.</p>
+</section>
+
+<!-- ===================================================== 5. APPLICATION -->
+<section class="page">
+  <h2>5. Application mobile</h2>
+  <p>L’application Flutter est organisée en trois onglets : <strong>Rechercher</strong>,
+    <strong>Commerces</strong> et <strong>Commerçant</strong>. Elle utilise <code>http</code> pour
+    appeler l’API, <code>geolocator</code> pour le GPS, <code>flutter_map</code> pour la carte
+    OpenStreetMap, <code>url_launcher</code> pour l’itinéraire et l’appel, et
+    <code>shared_preferences</code> pour mémoriser l’adresse du serveur.</p>
+  <div class="shots">
+    <figure><img src="../images/01-recherche.jpg" alt=""><figcaption>Recherche : position, produit, quantité</figcaption></figure>
+    <figure><img src="../images/02-resultat.jpg" alt=""><figcaption>Résultat : carte et commerce recommandé</figcaption></figure>
+    <figure><img src="../images/03-commerce.jpg" alt=""><figcaption>Fiche d’un commerce et son stock</figcaption></figure>
+  </div>
+  <p class="small">Sur la carte des résultats, les commerces dont le stock suffit sont en vert, les
+    autres en rouge ; l’étoile désigne le commerce recommandé et le point bleu la position de
+    l’utilisateur.</p>
+</section>
+
+<section class="page">
+  <div class="shots">
+    <figure><img src="../images/04-commerces.jpg" alt=""><figcaption>Tous les commerces, triés par distance</figcaption></figure>
+    <figure><img src="../images/05-connexion.jpg" alt=""><figcaption>Connexion du commerçant</figcaption></figure>
+    <figure><img src="../images/06-espace.jpg" alt=""><figcaption>Espace commerçant et statistiques</figcaption></figure>
+  </div>
+  <div class="shots">
+    <figure><img src="../images/07-stock.jpg" alt=""><figcaption>Gestion du stock</figcaption></figure>
+    <figure><img src="../images/08-edition.jpg" alt=""><figcaption>Modification d’une quantité et d’un prix</figcaption></figure>
+    <figure><img src="../images/09-parametres.jpg" alt=""><figcaption>Paramètres : adresse de l’API, position de démo</figcaption></figure>
+  </div>
+</section>
+
+<!-- ===================================================== 6. INSTALLATION -->
+<section class="page">
+  <h2>6. Installation et tests</h2>
+
+  <h3>6.1 Lancer l’API</h3>
+  <p>Prérequis : Node.js 20 ou plus, MySQL ou MariaDB (par exemple celui de XAMPP).</p>
+<pre class="code">cd back
+cp .env.example .env      # adapter DB_USER / DB_PASSWORD si besoin
+npm install
+npm run db:init           # crée la base, les tables et les données de démonstration
+npm start                 # http://localhost:3000/api-docs</pre>
+
+  <h3>6.2 Lancer l’application</h3>
+<pre class="code">cd front
+flutter pub get
+flutter run                                         # émulateur Android : API sur 10.0.2.2:3000
+flutter run --dart-define=API_URL=http://192.168.1.20:3000   # téléphone réel sur le même Wi-Fi</pre>
+
+  <h3>6.3 Comptes de démonstration</h3>
+  <table>
+    <thead><tr><th>E-mail</th><th>Mot de passe</th><th>Commerce géré</th></tr></thead>
+    <tbody>
+      <tr><td>etoile@marche.bj</td><td>marchand123</td><td>Supermarché Étoile</td></tr>
+      <tr><td>gbegamey@marche.bj</td><td>marchand123</td><td>Marché Gbégamey</td></tr>
+      <tr><td>dantokpa@marche.bj</td><td>marchand123</td><td>Marché Dantokpa</td></tr>
+      <tr><td>admin@marche.bj</td><td>admin123</td><td>Tous les commerces</td></tr>
+    </tbody>
+  </table>
+
+  <h3>6.4 Tests automatisés</h3>
+  <table>
+    <thead><tr><th>Partie</th><th>Commande</th><th>Ce qui est vérifié</th></tr></thead>
+    <tbody>
+      <tr><td>API</td><td><code>npm test</code></td><td>18 tests : règle de recommandation, combinaison, haversine ; puis l’API réelle sur une base de test (recherche, validation, connexion, 401, 403, mise à jour du stock prise en compte par la recherche).</td></tr>
+      <tr><td>Application</td><td><code>flutter test</code></td><td>6 tests : formatage (FCFA, distances, pluriels), lecture du JSON, parcours complet « recherche » et « commerçant » contre une API simulée.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ===================================================== 7. LIMITES -->
+<section class="page">
+  <h2>7. Limites et perspectives</h2>
+  <h3>7.1 Limites actuelles</h3>
+  <ul>
+    <li>Les distances sont calculées à vol d’oiseau ; le temps de trajet est une estimation.</li>
+    <li>Les stocks dépendent de la mise à jour par les commerçants : un stock non mis à jour peut être faux.</li>
+    <li>Les marchés regroupent de nombreux vendeurs ; le projet les traite comme un seul commerce.</li>
+    <li>Les données de démonstration (supermarchés, stocks, prix) sont fictives.</li>
+  </ul>
+  <h3>7.2 Perspectives</h3>
+  <ul>
+    <li>Itinéraire et durée réels via un service de calcul d’itinéraire (OSRM, Google Directions).</li>
+    <li>Réservation des produits avant le déplacement, pour garantir la disponibilité.</li>
+    <li>Recherche de plusieurs produits à la fois (liste de courses) et choix du commerce qui couvre toute la liste.</li>
+    <li>Gestion des vendeurs à l’intérieur d’un marché (étals, rangées).</li>
+    <li>Notifications aux commerçants quand un produit très recherché est en rupture chez eux.</li>
+    <li>Paiement mobile (Mobile Money) et inscription des commerçants depuis l’application.</li>
+  </ul>
+
+  <h3>7.3 Conclusion</h3>
+  <p>Marché Proche répond à la problématique posée : à partir de la position de l’utilisateur,
+    l’application interroge une API qui compare les stocks des marchés et supermarchés de
+    Cotonou, et recommande le commerce le plus proche <strong>qui peut réellement servir la
+    quantité demandée</strong>. Les commerçants alimentent eux-mêmes les stocks depuis leur espace,
+    ce qui rend l’information exploitable au quotidien.</p>
+</section>
+
+<script src="../node_modules/mermaid/dist/mermaid.min.js"></script>
+<script>
+  mermaid.initialize({
+    startOnLoad: false,
+    theme: 'base',
+    securityLevel: 'loose',
+    fontFamily: 'Helvetica, Arial, sans-serif',
+    themeVariables: {
+      primaryColor: '#E3F2EC', primaryBorderColor: '#0B6E4F', primaryTextColor: '#16231D',
+      lineColor: '#44534B', secondaryColor: '#FDF1DE', tertiaryColor: '#F5F6F2',
+      fontSize: '14px',
+    },
+    flowchart: { htmlLabels: true, curve: 'basis' },
+    sequence: { mirrorActors: false, actorMargin: 40, noteAlign: 'center' },
+  });
+  mermaid.run({ querySelector: '.mermaid' })
+    .then(() => { window.__ready = true; })
+    .catch((e) => { window.__error = String(e); window.__ready = true; });
+</script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 640" font-family="Helvetica, Arial, sans-serif" font-size="13">
+<defs>
+<marker id="open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10" fill="none" stroke="#333" stroke-width="1.5"/></marker>
+<marker id="gen" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M0,0 L12,6 L0,12 Z" fill="#fff" stroke="#333" stroke-width="1.2"/></marker>
+</defs>
+<rect x="150" y="20" width="420" height="600" rx="10" fill="#f7faf8" stroke="#0B6E4F" stroke-width="1.5"/>
+<text x="360" y="44" text-anchor="middle" font-weight="bold" font-size="15" fill="#0B6E4F">Système « Marché Proche »</text>
+<ellipse cx="360" cy="85" rx="170" ry="20" fill="#fff" stroke="#0B6E4F" stroke-width="1.3"/><text x="360" y="89" text-anchor="middle">Rechercher un produit et une quantité</text>
+<ellipse cx="360" cy="135" rx="170" ry="20" fill="#fff" stroke="#0B6E4F" stroke-width="1.3"/><text x="360" y="139" text-anchor="middle">Obtenir le commerce recommandé</text>
+<ellipse cx="360" cy="185" rx="170" ry="20" fill="#fff" stroke="#0B6E4F" stroke-width="1.3"/><text x="360" y="189" text-anchor="middle">Voir l’itinéraire vers le commerce</text>
+<ellipse cx="360" cy="235" rx="170" ry="20" fill="#fff" stroke="#0B6E4F" stroke-width="1.3"/><text x="360" y="239" text-anchor="middle">Consulter la carte des commerces</text>
+<ellipse cx="360" cy="285" rx="170" ry="20" fill="#fff" stroke="#0B6E4F" stroke-width="1.3"/><text x="360" y="289" text-anchor="middle">Consulter la fiche et le stock d’un commerce</text>
+<ellipse cx="360" cy="350" rx="170" ry="20" fill="#fff" stroke="#0B6E4F" stroke-width="1.3"/><text x="360" y="354" text-anchor="middle">Se localiser</text>
+<ellipse cx="360" cy="430" rx="170" ry="20" fill="#fff" stroke="#0B6E4F" stroke-width="1.3"/><text x="360" y="434" text-anchor="middle">S’authentifier</text>
+<ellipse cx="360" cy="480" rx="170" ry="20" fill="#fff" stroke="#0B6E4F" stroke-width="1.3"/><text x="360" y="484" text-anchor="middle">Gérer les stocks de son commerce</text>
+<ellipse cx="360" cy="530" rx="170" ry="20" fill="#fff" stroke="#0B6E4F" stroke-width="1.3"/><text x="360" y="534" text-anchor="middle">Consulter les produits recherchés</text>
+<ellipse cx="360" cy="585" rx="170" ry="20" fill="#fff" stroke="#0B6E4F" stroke-width="1.3"/><text x="360" y="589" text-anchor="middle">Gérer les stocks de tous les commerces</text>
+<g stroke="#333" stroke-width="1.6" fill="none"><circle cx="70" cy="158" r="10" fill="#fff"/><line x1="70" y1="168" x2="70" y2="194"/><line x1="55" y1="177" x2="85" y2="177"/><line x1="70" y1="194" x2="58" y2="214"/><line x1="70" y1="194" x2="82" y2="214"/></g>
+<text x="70" y="232" text-anchor="middle" font-weight="bold">Client</text>
+<g stroke="#333" stroke-width="1.6" fill="none"><circle cx="70" cy="343" r="10" fill="#fff"/><line x1="70" y1="353" x2="70" y2="379"/><line x1="55" y1="362" x2="85" y2="362"/><line x1="70" y1="379" x2="58" y2="399"/><line x1="70" y1="379" x2="82" y2="399"/></g>
+<text x="70" y="415" text-anchor="middle" font-size="11" fill="#555">«système»</text>
+<text x="70" y="429" text-anchor="middle" font-weight="bold">GPS</text>
+<g stroke="#333" stroke-width="1.6" fill="none"><circle cx="655" cy="438" r="10" fill="#fff"/><line x1="655" y1="448" x2="655" y2="474"/><line x1="640" y1="457" x2="670" y2="457"/><line x1="655" y1="474" x2="643" y2="494"/><line x1="655" y1="474" x2="667" y2="494"/></g>
+<text x="655" y="512" text-anchor="middle" font-weight="bold">Commerçant</text>
+<g stroke="#333" stroke-width="1.6" fill="none"><circle cx="655" cy="568" r="10" fill="#fff"/><line x1="655" y1="578" x2="655" y2="604"/><line x1="640" y1="587" x2="670" y2="587"/><line x1="655" y1="604" x2="643" y2="624"/><line x1="655" y1="604" x2="667" y2="624"/></g>
+<text x="655" y="642" text-anchor="middle" font-weight="bold">Administrateur</text>
+<line x1="88" y1="178" x2="190" y2="85" stroke="#333"/>
+<line x1="88" y1="178" x2="190" y2="135" stroke="#333"/>
+<line x1="88" y1="178" x2="190" y2="185" stroke="#333"/>
+<line x1="88" y1="178" x2="190" y2="235" stroke="#333"/>
+<line x1="88" y1="178" x2="190" y2="285" stroke="#333"/>
+<line x1="88" y1="360" x2="190" y2="350" stroke="#333"/>
+<line x1="637" y1="458" x2="530" y2="480" stroke="#333"/>
+<line x1="637" y1="458" x2="530" y2="530" stroke="#333"/>
+<line x1="637" y1="585" x2="530" y2="585" stroke="#333"/>
+<line x1="655" y1="555" x2="655" y2="522" stroke="#333" marker-end="url(#gen)"/>
+<path d="M530,85 C575,85 575,350 530,350" fill="none" stroke="#333" stroke-dasharray="5 4" marker-end="url(#open)"/>
+<text x="579" y="220" font-size="11" fill="#333" text-anchor="start" transform="rotate(0)">«include»</text>
+<path d="M530,235 C575,235 575,350 530,350" fill="none" stroke="#333" stroke-dasharray="5 4" marker-end="url(#open)"/>
+<text x="579" y="300" font-size="11" fill="#333" text-anchor="start" transform="rotate(0)">«include»</text>
+<path d="M190,480 C145,480 145,430 190,430" fill="none" stroke="#333" stroke-dasharray="5 4" marker-end="url(#open)"/>
+<text x="141" y="458" font-size="11" fill="#333" text-anchor="end" transform="rotate(0)">«include»</text>
+<path d="M190,585 C145,585 145,430 190,430" fill="none" stroke="#333" stroke-dasharray="5 4" marker-end="url(#open)"/>
+<text x="141" y="515" font-size="11" fill="#333" text-anchor="end" transform="rotate(0)">«include»</text>
+</svg>
